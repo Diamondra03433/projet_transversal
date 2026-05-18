@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  # MySQL Database
+  db:
+    image: mysql:8.0
+    container_name: madabus-db
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: madabus
+      MYSQL_USER: madabus
+      MYSQL_PASSWORD: madabus_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./database:/docker-entrypoint-initdb.d
+    networks:
+      - madabus_network
+
+  # FastAPI Backend
+  backend:
+    build: ./backend
+    container_name: madabus-backend
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=mysql+pymysql://madabus:madabus_password@db:3306/madabus
+      - SECRET_KEY=your_secret_key_here
+      - ALGORITHM=HS256
+    depends_on:
+      - db
+    volumes:
+      - ./backend:/app
+    networks:
+      - madabus_network
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:latest
+    container_name: madabus-nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf
+      - ./frontend-web/dist:/usr/share/nginx/html
+    depends_on:
+      - backend
+    networks:
+      - madabus_network
+
+volumes:
+  db_data:
+
+networks:
+  madabus_network:
+    driver: bridge
